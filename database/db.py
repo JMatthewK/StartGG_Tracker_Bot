@@ -16,5 +16,14 @@ def init_db():
         )
     ''')
     
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS tracked_sets (
+            set_id TEXT PRIMARY KEY,
+            last_state INTEGER NOT NULL,
+            started_announced INTEGER NOT NULL DEFAULT 0,
+            completed_announced INTEGER NOT NULL DEFAULT 0
+        )
+    ''')
+    
     conn.commit()
     conn.close()
