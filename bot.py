@@ -6,11 +6,13 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+# Import database and service functions
 from database.db import (
     add_player,
     get_tracked_players,
     init_db,
-    is_player_tracked
+    is_player_tracked,
+    remove_player
 )
 
 from services.startgg import (
@@ -20,9 +22,10 @@ from services.startgg import (
 
 from services.tracking import baseline_player_sets
 
-
+# Load environment variables from .env file
 load_dotenv()
 
+# Get the Discord bot token from environment variables
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 
 if not DISCORD_TOKEN:
@@ -40,16 +43,17 @@ bot = commands.Bot(
     intents=intents
 )
 
+# Event handler for when the bot is ready and connected to Discord
 @bot.event
 async def on_ready():
     print(f"Logged in as {bot.user}")
 
-# Command to add a player to the tracking list
+# Command to add a player to the tracking list using services from startgg.py and database functions from db.py
 @bot.command(name="add")
 async def add_command(ctx, *, profile_input: str):
 
     try:
-        # Extrac the slug from the input
+        # Extract the slug from the input
         slug = extract_user_slug(profile_input)
 
         # requests is synchronous, so run it outside Discord's event loop.
@@ -112,6 +116,65 @@ async def add_command_error(ctx, error):
 
     print(f"!add error: {type(error).__name__}: {error}")
     await ctx.send("Something went wrong while running `!add`.")
+    
+# command to remove a player from the tracking list
+@bot.command(name="remove")
+async def remove_command(ctx, *, profile_input: str):
+    try:
+        slug = extract_user_slug(profile_input)
+
+        player = await asyncio.to_thread(
+            get_user,
+            slug
+        )
+
+        was_removed = remove_player(
+            player["player_id"]
+        )
+
+        if was_removed:
+            await ctx.send(
+                f"Stopped tracking **{player['gamer_tag']}**."
+            )
+        else:
+            await ctx.send(
+                f"**{player['gamer_tag']}** is not currently tracked."
+            )
+
+    except ValueError as error:
+        await ctx.send(
+            f"Could not remove that player: {error}"
+        )
+
+    except Exception as error:
+        print(
+            f"Unexpected error in !remove: "
+            f"{type(error).__name__}: {error}"
+        )
+
+        await ctx.send(
+            "Something went wrong while removing that player."
+        )
+        
+@remove_command.error
+async def remove_command_error(ctx, error):
+    if isinstance(error, commands.MissingRequiredArgument):
+        await ctx.send(
+            "You need to provide a start.gg profile link.\n"
+            "Example: "
+            "`!remove https://www.start.gg/user/473b2fb8`"
+        )
+        return
+
+    print(
+        f"!remove error: "
+        f"{type(error).__name__}: {error}"
+    )
+
+    await ctx.send(
+        "Something went wrong while running `!remove`."
+    )
+
 
 # Command to list all tracked players
 @bot.command(name="list")
