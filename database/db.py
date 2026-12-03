@@ -10,6 +10,8 @@ def get_connection():
 def init_db():
     with closing(get_connection()) as conn:
         c = conn.cursor()
+        
+        # Create the db table for tracked players
         c.execute('''
             CREATE TABLE IF NOT EXISTS tracked_players (
                 player_id TEXT PRIMARY KEY,
@@ -18,6 +20,7 @@ def init_db():
             )
         ''')
         
+        # Create the db table for tracked sets from users added
         c.execute('''
             CREATE TABLE IF NOT EXISTS tracked_sets (
                 set_id TEXT PRIMARY KEY,
@@ -26,6 +29,15 @@ def init_db():
                 completed_announced INTEGER NOT NULL DEFAULT 0
             )
         ''')
+        
+        # Create the db table for which channel to send announcements to and which role to ping
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS guild_settings (
+                guild_id TEXT PRIMARY KEY,
+                announcement_channel_id TEXT NOT NULL,
+                ping_role_id TEXT
+            )
+        """)
         
         conn.commit()
         
@@ -209,7 +221,79 @@ def baseline_set(set_id, state):
         ))
         
         conn.commit()
-        
+    
+# Function to set the announcement channel for a guild, saved to the db
+def set_announcement_channel(guild_id, channel_id):
+    with closing(get_connection()) as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT INTO guild_settings (
+                guild_id,
+                announcement_channel_id
+            )
+            VALUES (?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET
+                announcement_channel_id =
+                    excluded.announcement_channel_id
+        """, (
+            str(guild_id),
+            str(channel_id)
+        ))
+
+        conn.commit()
+
+# Function to set the role that gets pinged for announcements in a guild, saved to the db
+def set_ping_role(guild_id, role_id):
+    with closing(get_connection()) as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE guild_settings
+            SET ping_role_id = ?
+            WHERE guild_id = ?
+        """, (
+            str(role_id),
+            str(guild_id)
+        ))
+
+        conn.commit()
+
+        return cursor.rowcount > 0
+
+# Function to clear the ping role for a guild, saved to the db
+def clear_ping_role(guild_id):
+    with closing(get_connection()) as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE guild_settings
+            SET ping_role_id = NULL
+            WHERE guild_id = ?
+        """, (str(guild_id),))
+
+        conn.commit()
+
+        return cursor.rowcount > 0
+
+# Retrieves current guild settings from the database, including the announcement channel and ping role
+def get_guild_settings(guild_id):
+    with closing(get_connection()) as conn:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT
+                guild_id,
+                announcement_channel_id,
+                ping_role_id
+            FROM guild_settings
+            WHERE guild_id = ?
+        """, (str(guild_id),))
+
+        row = cursor.fetchone()
+
+        return dict(row) if row else None
 
     
 if __name__ == "__main__":
