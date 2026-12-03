@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from contextlib import closing
 
 DB_PATH = Path(__file__).resolve().parent.parent / "database.db"
 
@@ -7,7 +8,7 @@ def get_connection():
     return sqlite3.connect(DB_PATH)
 
 def init_db():
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         c = conn.cursor()
         c.execute('''
             CREATE TABLE IF NOT EXISTS tracked_players (
@@ -26,11 +27,13 @@ def init_db():
             )
         ''')
         
+        conn.commit()
+        
     print(f"Database initialized at {DB_PATH}")
 
 # Functions that manage the DB 
 def add_player(player_id, gamer_tag, profile_slug):
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -40,10 +43,12 @@ def add_player(player_id, gamer_tag, profile_slug):
                 gamer_tag = excluded.gamer_tag,
                 profile_slug = excluded.profile_slug
         """, (str(player_id), gamer_tag, profile_slug))
+        
+        conn.commit()
 
 
 def get_tracked_players():
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
 
@@ -61,7 +66,7 @@ def is_player_tracked(player_id):
     Returns True if the player is tracked, False otherwise.
     """
     
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -73,13 +78,15 @@ def is_player_tracked(player_id):
         return cursor.fetchone() is not None
 
 def remove_player(player_id):
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
             DELETE FROM tracked_players
             WHERE player_id = ?
         """, (str(player_id),))
+        
+        conn.commit()
 
         return cursor.rowcount > 0
     
@@ -97,7 +104,7 @@ def get_tracked_set(set_id):
         completed_announced: An integer indicating whether the completion of the set has been announced (0=not announced, 1=announced)
     """
     
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
 
@@ -127,7 +134,7 @@ def save_set_state(set_id, state):
     This state data is retrived from the startgg API
     """
     
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -136,6 +143,8 @@ def save_set_state(set_id, state):
             ON CONFLICT(set_id) DO UPDATE SET
                 last_state = excluded.last_state
         """, (str(set_id), state))
+        
+        conn.commit()
 
 
 def mark_started_announced(set_id):
@@ -147,7 +156,7 @@ def mark_started_announced(set_id):
     1 = announced
     """
     
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -155,6 +164,8 @@ def mark_started_announced(set_id):
             SET started_announced = 1
             WHERE set_id = ?
         """, (str(set_id),))
+        
+        conn.commit()
 
 
 def mark_completed_announced(set_id):
@@ -165,7 +176,7 @@ def mark_completed_announced(set_id):
         0 = not completed announced
         1 = completed announced
         """
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -174,10 +185,12 @@ def mark_completed_announced(set_id):
             WHERE set_id = ?
         """, (str(set_id),))
         
+        conn.commit()
+        
 def baseline_set(set_id, state):
     completed_announced = 1 if state == 3 else 0
 
-    with get_connection() as conn:
+    with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -195,6 +208,8 @@ def baseline_set(set_id, state):
             completed_announced
         ))
         
+        conn.commit()
+        
 
     
 if __name__ == "__main__":
@@ -205,7 +220,10 @@ if __name__ == "__main__":
     players = get_tracked_players()
     print(players)
     
-    save_set_state("110528576", 3)
+    save_set_state("110528576", 2)
+    print(get_tracked_set("110528576"))
+    
+    mark_started_announced("110528576")
     print(get_tracked_set("110528576"))
 
     mark_completed_announced("110528576")

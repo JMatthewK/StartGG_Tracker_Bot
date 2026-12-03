@@ -2,6 +2,7 @@ from services.startgg import extract_user_slug, get_user, get_recent_sets, parse
 
 player_id = extract_user_slug("https://www.start.gg/user/473b2fb8")
 user_data = get_user(player_id)
+print(user_data)
 
 user_id = user_data["user_id"]
 player_id = user_data["player_id"]
