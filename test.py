@@ -1,11 +1,12 @@
-from services.startgg import get_user, get_recent_sets, parse_set, format_completed_announcement
+from services.startgg import extract_user_slug, get_user, get_recent_sets, parse_set, format_completed_announcement
 
-player_id = get_user("473b2fb8")
+player_id = extract_user_slug("https://www.start.gg/user/473b2fb8")
+user_data = get_user(player_id)
 
-print(player_id)
-
-user_data = get_user("473b2fb8")
-player_id = user_data["data"]["user"]["player"]["id"]
+user_id = user_data["user_id"]
+player_id = user_data["player_id"]
+game_id = user_data["gamer_tag"]
+user_slug = user_data["slug"]
 
 sets = get_recent_sets(player_id)
 
