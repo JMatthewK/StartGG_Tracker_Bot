@@ -44,7 +44,7 @@ class PollingCommands(commands.Cog):
 
     @commands.command(name="announceset")
     @commands.guild_only()
-    @commands.has_permissions(manage_guild=True)
+    @commands.is_owner()
     async def announce_set_command(
         self,
         ctx,
@@ -89,25 +89,23 @@ class PollingCommands(commands.Cog):
                 tracked_player=tracked_player,
             )
 
-            was_sent, warning = await send_announcement(
+            was_sent = await send_announcement(
                 bot=self.bot,
                 guild_id=ctx.guild.id,
                 message=announcement,
             )
-
+            
+            # IF the announcement was not sent, inform the user and return early
             if not was_sent:
                 await ctx.send(
-                    f"The announcement could not be sent: "
-                    f"{warning}"
+                    "The announcement could not be sent. "
+                    "Check the configured channel and bot permissions."
                 )
                 return
 
             response = (
                 f"Announcement sent for set `{set_id}`."
             )
-
-            if warning:
-                response += f"\nWarning: {warning}"
 
             await ctx.send(response)
 

@@ -298,17 +298,3 @@ def get_guild_settings(guild_id):
     
 if __name__ == "__main__":
     init_db()
-    
-    add_player("cb314594bd21ec5a4591cdfc0e92c8bd", "Woozy", "473b2fb8")
-    
-    players = get_tracked_players()
-    print(players)
-    
-    save_set_state("110528576", 2)
-    print(get_tracked_set("110528576"))
-    
-    mark_started_announced("110528576")
-    print(get_tracked_set("110528576"))
-
-    mark_completed_announced("110528576")
-    print(get_tracked_set("110528576"))

@@ -1,6 +1,6 @@
 # Helper functions for formatting set announcements
 
-def get_score(slot):
+def get_slot_score(slot):
     if not slot:
         return None
 
@@ -16,6 +16,73 @@ def get_score(slot):
         .get("value")
     )
 
+
+# Go through the slots to find different attributes of the set for easier readability
+def parse_set(set_data, tracked_player_id):
+    tracked_player_id = str(tracked_player_id)
+
+    tracked_slot = None
+    opponent_slot = None
+
+    for slot in set_data["slots"]:
+        entrant = slot.get("entrant")
+
+        if entrant is None:
+            continue
+
+        participants = entrant.get("participants", [])
+
+        contains_tracked_player = any(
+            participant.get("player")
+            and str(participant["player"]["id"]) == tracked_player_id
+            for participant in participants
+        )
+
+        if contains_tracked_player:
+            tracked_slot = slot
+        else:
+            opponent_slot = slot
+
+    if tracked_slot is None:
+        raise ValueError(
+            f"Player {tracked_player_id} was not found in "
+            f"set {set_data['id']}"
+        )
+
+    tracked_entrant = tracked_slot["entrant"]
+    tracked_entrant_id = tracked_entrant["id"]
+
+    opponent_name = "Unknown opponent"
+
+    if opponent_slot and opponent_slot.get("entrant"):
+        opponent_name = opponent_slot["entrant"]["name"]
+
+    tracked_score = get_slot_score(tracked_slot)
+    opponent_score = get_slot_score(opponent_slot)
+
+    winner_id = set_data.get("winnerId")
+
+    if winner_id is None:
+        result = None
+    elif winner_id == tracked_entrant_id:
+        result = "won"
+    else:
+        result = "lost"
+
+    return {
+        "set_id": str(set_data["id"]),
+        "state": set_data["state"],
+        "player_name": tracked_entrant["name"],
+        "opponent_name": opponent_name,
+        "result": result,
+        "player_score": tracked_score,
+        "opponent_score": opponent_score,
+        "round": set_data.get("fullRoundText"),
+        "event": set_data["event"]["name"],
+        "tournament": set_data["event"]["tournament"]["name"],
+        "completed_at": set_data.get("completedAt"),
+        "display_score": set_data.get("displayScore")
+    }
 
 def get_player_ids_from_slot(slot):
     if not slot:
@@ -139,8 +206,8 @@ def format_set_announcement(
         winner_id = set_data.get("winnerId")
         tracked_entrant_id = tracked_entrant.get("id")
 
-        player_score = get_score(tracked_slot)
-        opponent_score = get_score(opponent_slot)
+        player_score = get_slot_score(tracked_slot)
+        opponent_score = get_slot_score(opponent_slot)
 
         display_score = set_data.get("displayScore")
 
