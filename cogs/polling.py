@@ -1,0 +1,171 @@
+import asyncio
+
+from discord.ext import commands
+
+from database.db import (
+    get_guild_settings,
+    get_tracked_players,
+)
+
+from services.announcements import send_announcement
+from services.set_formatter import format_set_announcement
+from services.startgg import get_recent_sets
+
+
+class PollingCommands(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    async def find_recent_set(self, set_id):
+        """
+        Search tracked players' recent sets for a specified set ID.
+
+        Returns:
+            (set_data, tracked_player)
+
+        or:
+            (None, None)
+        """
+
+        requested_set_id = str(set_id).strip()
+        tracked_players = get_tracked_players()
+
+        for player in tracked_players:
+            recent_sets = await asyncio.to_thread(
+                get_recent_sets,
+                player["player_id"],
+            )
+
+            for set_data in recent_sets:
+                if str(set_data["id"]) == requested_set_id:
+                    return set_data, player
+
+        return None, None
+
+    @commands.command(name="announceset")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
+    async def announce_set_command(
+        self,
+        ctx,
+        set_id: str,
+    ):
+        """
+        Send an announcement for an existing recent set.
+
+        Example:
+        !announceset 110528576
+        """
+
+        settings = get_guild_settings(ctx.guild.id)
+
+        if settings is None:
+            await ctx.send(
+                "Set an announcement channel first using "
+                "`!setchannel #channel-name`."
+            )
+            return
+
+        await ctx.send(
+            f"Looking for set `{set_id}`..."
+        )
+
+        try:
+            set_data, tracked_player = (
+                await self.find_recent_set(set_id)
+            )
+
+            if set_data is None:
+                await ctx.send(
+                    f"I could not find set `{set_id}` in the "
+                    "recent sets of any tracked player.\n"
+                    "Your `get_recent_sets()` function may only "
+                    "return the latest 10 sets."
+                )
+                return
+
+            announcement = format_set_announcement(
+                set_data=set_data,
+                tracked_player=tracked_player,
+            )
+
+            was_sent, warning = await send_announcement(
+                bot=self.bot,
+                guild_id=ctx.guild.id,
+                message=announcement,
+            )
+
+            if not was_sent:
+                await ctx.send(
+                    f"The announcement could not be sent: "
+                    f"{warning}"
+                )
+                return
+
+            response = (
+                f"Announcement sent for set `{set_id}`."
+            )
+
+            if warning:
+                response += f"\nWarning: {warning}"
+
+            await ctx.send(response)
+
+        except ValueError as error:
+            await ctx.send(
+                f"Could not format that set: {error}"
+            )
+
+        except Exception as error:
+            print(
+                f"Unexpected error in !announceset: "
+                f"{type(error).__name__}: {error}"
+            )
+
+            await ctx.send(
+                "Something went wrong while retrieving or "
+                "announcing that set. Check the bot console."
+            )
+
+    @announce_set_command.error
+    async def announce_set_command_error(
+        self,
+        ctx,
+        error,
+    ):
+        if isinstance(
+            error,
+            commands.MissingRequiredArgument,
+        ):
+            await ctx.send(
+                "Provide a start.gg set ID.\n"
+                "Example: `!announceset 110528576`"
+            )
+            return
+
+        if isinstance(error, commands.MissingPermissions):
+            await ctx.send(
+                "You need the **Manage Server** permission "
+                "to send test set announcements."
+            )
+            return
+
+        if isinstance(error, commands.NoPrivateMessage):
+            await ctx.send(
+                "This command can only be used inside a server."
+            )
+            return
+
+        print(
+            f"!announceset error: "
+            f"{type(error).__name__}: {error}"
+        )
+
+        await ctx.send(
+            "Something went wrong while running "
+            "`!announceset`."
+        )
+
+
+async def setup(bot):
+    await bot.add_cog(PollingCommands(bot))

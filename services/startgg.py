@@ -226,44 +226,6 @@ def get_slot_score(slot):
         .get("value")
     )
 
-# Create an announcement message based on the parsed set data
-def format_completed_announcement(parsed_set):
-    if parsed_set["result"] == "won":
-        result_text = "defeated"
-    elif parsed_set["result"] == "lost":
-        result_text = "lost to"
-    else:
-        result_text = "finished a set against"
-
-    is_dq = (
-        parsed_set["display_score"] == "DQ"
-        or parsed_set["player_score"] == -1
-        or parsed_set["opponent_score"] == -1
-    )
-
-    if is_dq:
-        score = " by DQ"
-    elif (
-        parsed_set["player_score"] is not None
-        and parsed_set["opponent_score"] is not None
-    ):
-        score = (
-            f" {parsed_set['player_score']}-"
-            f"{parsed_set['opponent_score']}"
-        )
-    else:
-        score = ""
-
-    return (
-        f"*== NEW SET RESULT ==*\n"
-        f"**{parsed_set['player_name']}** "
-        f"{result_text} **{parsed_set['opponent_name']}**"
-        f"{score}\n"
-        f"**Tournament:** {parsed_set['tournament']}\n"
-        f"**Event:** {parsed_set['event']}\n"
-        f"**Round:** {parsed_set['round']}"
-    )
-
 def extract_user_slug(value):
     """ Function to extract the user slug from a start.gg profile URL or return the slug if it's already provided.
 
