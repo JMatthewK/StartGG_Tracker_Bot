@@ -1,6 +1,7 @@
 import asyncio
 
-from discord.ext import commands
+from discord.ext import commands, tasks
+from services.polling import poll_players
 
 from database.db import (
     get_guild_settings,
@@ -8,9 +9,12 @@ from database.db import (
 )
 
 from services.announcements import send_announcement
-from services.set_formatter import format_set_announcement
-from services.startgg import get_recent_sets
 
+from services.set_formatter import (
+    format_set_announcement
+)
+
+from services.startgg import get_recent_sets
 
 class PollingCommands(commands.Cog):
     def __init__(self, bot):
