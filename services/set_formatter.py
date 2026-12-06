@@ -1,6 +1,19 @@
-# Helper functions for formatting set announcements
+"""
+    Helper functions for formatting set announcements
+    
+    This module contains functions to help format sets to be announced through the 
+    discord bot.
+"""
 
 def get_slot_score(slot):
+    """Helper function to get the score of a slot in a set.
+
+    Args:
+        slot (_type_): The slot that represents a player in a set. Slots contain information about the player, their score, and their standing in the set. 
+
+    Returns:
+        _type_: The score of the player in the slot.
+    """
     if not slot:
         return None
 
@@ -17,8 +30,19 @@ def get_slot_score(slot):
     )
 
 
-# Go through the slots to find different attributes of the set for easier readability
 def parse_set(set_data, tracked_player_id):
+    """Go through the set data and slots to find the attributes of the set and present them with easy readability.
+
+    Args:
+        set_data (_type_): The data of a given set.
+        tracked_player_id (_type_): The id of a startgg player.
+
+    Raises:
+        ValueError: Raises a value error if the player_id is not found in this set.
+
+    Returns:
+        _type_: A collection of values about the set.
+    """
     tracked_player_id = str(tracked_player_id)
 
     tracked_slot = None
@@ -32,17 +56,20 @@ def parse_set(set_data, tracked_player_id):
 
         participants = entrant.get("participants", [])
 
+        # Check that one of the players in this set is a player that is provided with the tracked_player_id
         contains_tracked_player = any(
             participant.get("player")
             and str(participant["player"]["id"]) == tracked_player_id
             for participant in participants
         )
 
+        # Using the id define which slot belongs to the tracked player and which is the opponent
         if contains_tracked_player:
             tracked_slot = slot
         else:
             opponent_slot = slot
 
+    # Raise an error if the tracked player does not exist
     if tracked_slot is None:
         raise ValueError(
             f"Player {tracked_player_id} was not found in "
@@ -57,9 +84,11 @@ def parse_set(set_data, tracked_player_id):
     if opponent_slot and opponent_slot.get("entrant"):
         opponent_name = opponent_slot["entrant"]["name"]
 
+    # Get the score of the tracked player and opponent
     tracked_score = get_slot_score(tracked_slot)
     opponent_score = get_slot_score(opponent_slot)
 
+    # Define the winner of this set
     winner_id = set_data.get("winnerId")
 
     if winner_id is None:
@@ -69,6 +98,7 @@ def parse_set(set_data, tracked_player_id):
     else:
         result = "lost"
 
+    # Return values that were determined in the function and values gathered from the set_data
     return {
         "set_id": str(set_data["id"]),
         "state": set_data["state"],
@@ -85,6 +115,14 @@ def parse_set(set_data, tracked_player_id):
     }
 
 def get_player_ids_from_slot(slot):
+    """Get the ids of a player(s) from a given slot
+
+    Args:
+        slot (_type_): The slot provided to extract the player id
+
+    Returns:
+        _type_: The player id(s) in this slot, can be more than one player if this is doubles or crews.
+    """
     if not slot:
         return []
 
@@ -107,11 +145,11 @@ def get_player_ids_from_slot(slot):
 
     return player_ids
 
-
 def find_player_and_opponent_slots(
     set_data,
     tracked_player_id,
 ):
+    
     tracked_player_id = str(tracked_player_id)
 
     tracked_slot = None

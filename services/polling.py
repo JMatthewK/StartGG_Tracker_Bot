@@ -1,7 +1,6 @@
 import asyncio
 
 from discord.ext import commands, tasks
-from services.polling import poll_players
 
 from database.db import (
     get_guild_settings,
