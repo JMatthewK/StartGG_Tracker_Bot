@@ -31,7 +31,7 @@ def get_slot_score(slot):
 
 
 def parse_set(set_data, tracked_player_id):
-    """Go through the set data and slots to find the attributes of the set and present them with easy readability.
+    """Go through the set data and slot dictionaries to find the attributes of the set and present them with easy readability.
 
     Args:
         set_data (_type_): The data of a given set.
@@ -118,7 +118,7 @@ def get_player_ids_from_slot(slot):
     """Get the ids of a player(s) from a given slot
 
     Args:
-        slot (_type_): The slot provided to extract the player id
+        slot (dict): The slot provided to extract the player id
 
     Returns:
         _type_: The player id(s) in this slot, can be more than one player if this is doubles or crews.
@@ -149,6 +149,29 @@ def find_player_and_opponent_slots(
     set_data,
     tracked_player_id,
 ):
+    """
+    Find the slot containing the tracked player and the opponent's slot.
+
+    Args:
+        set_data (dict):
+            Raw set data returned by the start.gg API.
+
+        tracked_player_id (str | int):
+            The permanent start.gg player ID of the tracked player.
+
+    Returns:
+        tuple[dict | None, dict | None]:
+            A tuple containing:
+
+            - tracked_slot: The slot dictionary containing the
+              tracked player's entrant and score information.
+
+            - opponent_slot: The other slot dictionary containing
+              the opponent's entrant and score information.
+
+            Either value may be None if the expected slot could
+            not be found.
+    """
     
     tracked_player_id = str(tracked_player_id)
 
@@ -170,6 +193,16 @@ def format_set_announcement(
     set_data,
     tracked_player,
 ):
+    """Uses the data provided and the tracked player object to format an announcement for 
+    a given set.
+
+    Args:
+        set_data (dict): Details about a set
+        tracked_player (dict): Details about the player we want to track
+
+    Returns:
+        str: Formatted message to be sent in Discord
+    """
     tracked_player_id = str(
         tracked_player["player_id"]
     )
