@@ -2,9 +2,16 @@ import sqlite3
 from pathlib import Path
 from contextlib import closing
 
+# Collection of helper functions that communicate with the database.
+
 DB_PATH = Path(__file__).resolve().parent.parent / "database.db"
 
 def get_connection():
+    """Connects to the database file for the bot to use 
+
+    Returns:
+        sqlite3.Connection: An open connection the the database from DB_PATH
+    """
     return sqlite3.connect(DB_PATH)
 
 def init_db():
@@ -13,10 +20,13 @@ def init_db():
         
         # Create the db table for tracked players
         c.execute('''
-            CREATE TABLE IF NOT EXISTS tracked_players (
-                player_id TEXT PRIMARY KEY,
+            CREATE TABLE tracked_players (
+                guild_id TEXT NOT NULL,
+                player_id TEXT NOT NULL,
                 gamer_tag TEXT NOT NULL,
-                profile_slug TEXT NOT NULL
+                profile_slug TEXT NOT NULL,
+
+                PRIMARY KEY (guild_id, player_id)
             )
         ''')
         
@@ -44,22 +54,22 @@ def init_db():
     print(f"Database initialized at {DB_PATH}")
 
 # Functions that manage the DB 
-def add_player(player_id, gamer_tag, profile_slug):
+def add_player(player_id, gamer_tag, profile_slug, guild_id):
     with closing(get_connection()) as conn:
         cursor = conn.cursor()
 
         cursor.execute("""
-            INSERT INTO tracked_players (player_id, gamer_tag, profile_slug)
+            INSERT INTO tracked_players (player_id, gamer_tag, profile_slug, guild_id)
             VALUES (?, ?, ?)
             ON CONFLICT(player_id) DO UPDATE SET
                 gamer_tag = excluded.gamer_tag,
                 profile_slug = excluded.profile_slug
-        """, (str(player_id), gamer_tag, profile_slug))
+        """, (str(player_id), gamer_tag, profile_slug, guild_id))
         
         conn.commit()
 
 
-def get_tracked_players():
+def get_tracked_players(guild_id):
     with closing(get_connection()) as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
@@ -67,8 +77,9 @@ def get_tracked_players():
         cursor.execute("""
             SELECT player_id, gamer_tag, profile_slug
             FROM tracked_players
+            WHERE guild_id = ?
             ORDER BY gamer_tag
-        """)
+        """, (str(guild_id),))
 
         return [dict(row) for row in cursor.fetchall()]
 
@@ -294,6 +305,37 @@ def get_guild_settings(guild_id):
         row = cursor.fetchone()
 
         return dict(row) if row else None
+    
+    
+def get_all_guild_settings():
+    """
+    Retrieve announcement settings for every configured Discord guild.
+    Allows for polling to be done in the future for every discord guild this bot is in.
+
+    Returns:
+        list[dict]:
+            A list of dictionaries. Each dictionary contains:
+            - guild_id
+            - announcement_channel_id
+            - ping_role_id
+    """
+
+    with closing(get_connection()) as conn:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT
+                guild_id,
+                announcement_channel_id,
+                ping_role_id
+            FROM guild_settings
+            ORDER BY guild_id
+        """)
+
+        rows = cursor.fetchall()
+
+        return [dict(row) for row in rows]
 
     
 if __name__ == "__main__":

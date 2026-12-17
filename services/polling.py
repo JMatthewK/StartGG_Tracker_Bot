@@ -3,7 +3,7 @@ import asyncio
 from discord.ext import commands, tasks
 
 from database.db import (
-    get_guild_settings,
+    get_all_guild_settings,
     get_tracked_set,
     get_tracked_players,
     mark_completed_announced,
@@ -23,32 +23,41 @@ SET_NOT_STARTED = 1
 SET_IN_PROGRESS = 2
 SET_COMPLETED = 3
 
-async def sent_to_all_guilds(
+async def send_to_all_guilds(
     bot,
     message,
 ):
-    settings_rows = get_guild_settings()
+    """
+    Send an announcement to every configured Discord server.
+
+    Returns:
+        bool:
+            True if the message was sent to at least one guild.
+    """
+
+    settings_rows = get_all_guild_settings()
     sent_anywhere = False
-    
+
     for settings in settings_rows:
-        guild_id = settings["guild_id"]
-        
+        guild_id = int(settings["guild_id"])
+
         try:
             was_sent = await send_announcement(
                 bot=bot,
                 guild_id=guild_id,
                 message=message,
             )
-            
+
             if was_sent:
                 sent_anywhere = True
-                
+
         except Exception as error:
             print(
-                f"Unexpected error in sent_to_all_guilds: "
+                f"Could not send announcement to guild "
+                f"{guild_id}: "
                 f"{type(error).__name__}: {error}"
             )
-        
+
     return sent_anywhere
 
 async def process_set(
