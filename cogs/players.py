@@ -14,7 +14,7 @@ from services.tracking import baseline_player_sets
 
 from services.startgg import (
     extract_user_slug,
-    get_user
+    get_user,
 )
 
 class PlayerCommands(commands.Cog):
@@ -25,6 +25,7 @@ class PlayerCommands(commands.Cog):
 
     # Command to add a player to the tracking list using services from startgg.py and database functions from db.py
     @commands.command(name="add")
+    @commands.guild_only()
     async def add_command(self, ctx, *, profile_input: str):
 
         try:
@@ -37,7 +38,10 @@ class PlayerCommands(commands.Cog):
                 slug
             )
 
-            if is_player_tracked(player["player_id"]):
+            if is_player_tracked(
+                ctx.guild.id,
+                player["player_id"]
+            ):
                 await ctx.send(
                     f"**{player['gamer_tag']}** "
                     "is already being tracked."
@@ -48,13 +52,15 @@ class PlayerCommands(commands.Cog):
             # This prevents historical results from being announced.
             baseline_count = await asyncio.to_thread(
                 baseline_player_sets,
+                ctx.guild.id,
                 player["player_id"]
             )
 
             add_player(
                 player_id=player["player_id"],
                 gamer_tag=player["gamer_tag"],
-                profile_slug=player["slug"]
+                profile_slug=player["slug"],
+                guild_id=ctx.guild.id
             )
 
             await ctx.send(
@@ -95,6 +101,7 @@ class PlayerCommands(commands.Cog):
         
     # command to remove a player from the tracking list
     @commands.command(name="remove")
+    @commands.guild_only()
     async def remove_command(self, ctx, *, profile_input: str):
         try:
             slug = extract_user_slug(profile_input)
@@ -105,7 +112,8 @@ class PlayerCommands(commands.Cog):
             )
 
             was_removed = remove_player(
-                player["player_id"]
+                guild_id=ctx.guild.id,
+                player_id=player["player_id"]
             )
 
             if was_removed:
@@ -154,8 +162,9 @@ class PlayerCommands(commands.Cog):
 
     # Command to list all tracked players
     @commands.command(name="list")
+    @commands.guild_only()
     async def list_command(self, ctx):
-        players = get_tracked_players()
+        players = get_tracked_players(ctx.guild.id)
 
         if not players:
             await ctx.send("No players are currently being tracked.")

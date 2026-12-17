@@ -18,7 +18,13 @@ from services.startgg import get_recent_sets
 
 class PollingCommands(commands.Cog):
     def __init__(self, bot):
-        self.bot = bot
+            self.bot = bot
+            # Enable polling after testing manual
+            # self.polling_loop.start()
+    
+    
+    def cog_unload(self):
+        self.polling_loop.cancel()
 
     async def find_recent_set(self, set_id):
         """
@@ -167,7 +173,62 @@ class PollingCommands(commands.Cog):
             "Something went wrong while running "
             "`!announceset`."
         )
+            
+    @commands.command(name="poll", hidden=True)
+    @commands.guild_only()
+    @commands.is_owner()
+    async def poll_command(self, ctx):
+        await ctx.send("Running one polling cycle...")
+
+        try:
+            summary = await poll_players(self.bot)
+
+            await ctx.send(
+                "**Polling Complete**\n"
+                f"Guilds checked: {summary['guilds_checked']}\n"
+                f"Players checked: {summary['players_checked']}\n"
+                f"Sets checked: {summary['sets_checked']}\n"
+                f"Announcements sent: "
+                f"{summary['announcements_sent']}\n"
+                f"Errors: {summary['errors']}"
+            )
+
+        except Exception as error:
+            print(
+                f"Polling failed: "
+                f"{type(error).__name__}: {error}"
+            )
+
+            await ctx.send(
+                "Polling failed. Check the bot console."
+            )
+
+    @tasks.loop(seconds=60)
+    async def polling_loop(self):
+        try:
+            summary = await poll_players(self.bot)
+
+            if summary["announcements_sent"] > 0:
+                print(
+                    f"Sent {summary['announcements_sent']} "
+                    "announcements."
+                )
+
+            if summary["errors"] > 0:
+                print(
+                    f"Polling encountered {summary['errors']} errors."
+                )
+
+        except Exception as error:
+            print(
+                f"Automatic polling failed: "
+                f"{type(error).__name__}: {error}"
+            )
 
 
+    @polling_loop.before_loop
+    async def before_polling_loop(self):
+        await self.bot.wait_until_ready()
+        
 async def setup(bot):
     await bot.add_cog(PollingCommands(bot))

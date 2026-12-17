@@ -2,7 +2,7 @@ from database.db import baseline_set
 from services.startgg import get_recent_sets
 
 
-def baseline_player_sets(player_id):
+def baseline_player_sets(guild_id, player_id):
     """Prevents any old sets from being announced. Don't want to assume old sets are happening right when they're added
 
     Args:
@@ -15,6 +15,7 @@ def baseline_player_sets(player_id):
 
     for set_data in recent_sets:
         baseline_set(
+            guild_id=guild_id,
             set_id=set_data["id"],
             state=set_data["state"]
         )
