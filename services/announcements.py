@@ -47,7 +47,7 @@ async def send_announcement(bot, guild_id, message):
     if role_id is not None:
         role_id = int(role_id)
         
-        await channel.send(f"<@&{role_id}> {message}",
+        await channel.send(f"<@&{role_id}>\n{message}",
             allowed_mentions=discord.AllowedMentions(
                 everyone=False,
                 users=False,

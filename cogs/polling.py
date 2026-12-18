@@ -20,7 +20,7 @@ class PollingCommands(commands.Cog):
     def __init__(self, bot):
             self.bot = bot
             # Enable polling after testing manual
-            # self.polling_loop.start()
+            self.polling_loop.start()
     
     
     def cog_unload(self):
@@ -203,10 +203,11 @@ class PollingCommands(commands.Cog):
                 "Polling failed. Check the bot console."
             )
 
-    @tasks.loop(seconds=60)
+    @tasks.loop(seconds=20)
     async def polling_loop(self):
         try:
             summary = await poll_players(self.bot)
+            print("Auto Poll")
 
             if summary["announcements_sent"] > 0:
                 print(

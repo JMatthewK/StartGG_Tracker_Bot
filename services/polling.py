@@ -193,6 +193,15 @@ async def poll_players(bot):
                     get_recent_sets,
                     player["player_id"],
                 )
+                
+                print(f"\nChecking player: {player['gamer_tag']}")
+                print(f"Sets returned: {len(recent_sets)}")
+
+                for s in recent_sets:
+                    print(
+                        f"Set ID: {s['id']} | "
+                        f"State: {s['state']}"
+                    )
 
             except Exception as error:
                 summary["errors"] += 1
