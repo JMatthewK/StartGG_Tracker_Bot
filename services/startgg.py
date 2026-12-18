@@ -14,17 +14,18 @@ headers = {
     "Authorization": f"Bearer {STARTGG_TOKEN}"
 }
 
+# Function to retrieve a user given the slug which is their ID 
 def get_user(slug):
     query = """
-    query UserBySlug($slug: String!) {
-      user(slug: $slug) {
-        id
-        player {
-          id
-          gamerTag
+        query UserBySlug($slug: String!) {
+        user(slug: $slug) {
+            id
+            player {
+            id
+            gamerTag
+            }
         }
-      }
-    }
+        }
     """
 
     response = requests.post(
@@ -66,6 +67,7 @@ def get_user(slug):
         "slug": slug
     }
 
+# Retrieve the 10 last sets from this user, seems like these are only the completed sets
 def get_recent_sets(player_id, per_page=10):
     query = """
     query RecentSets($playerId: ID!, $perPage: Int!) {
@@ -180,11 +182,122 @@ def extract_user_slug(value):
     # Treat non-URL input as the slug itself.
     return value
 
-def baseline_player_sets(player_id):
+def baseline_player_sets(guild_id, player_id):
     recent_sets = get_recent_sets(player_id)
 
     for set_data in recent_sets:
         baseline_set(
+            guild_id=guild_id,
             set_id=set_data["id"],
             state=set_data["state"]
         )
+        
+    return len(recent_sets)
+        
+def get_event_sets(event_id, page=1, per_page=20):
+    query = """
+    query EventSets(
+        $eventId: ID!,
+        $page: Int!,
+        $perPage: Int!
+    ) {
+        event(id: $eventId) {
+            id
+            name
+
+            sets(
+                page: $page
+                perPage: $perPage
+                sortType: STANDARD
+            ) {
+                pageInfo {
+                    total
+                    totalPages
+                }
+
+                nodes {
+                    id
+                    state
+                    fullRoundText
+                    displayScore
+                    winnerId
+                    completedAt
+
+                    slots {
+                        entrant {
+                            id
+                            name
+
+                            participants {
+                                player {
+                                    id
+                                    gamerTag
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json={
+            "query": query,
+            "variables": {
+                "eventId": event_id,
+                "page": page,
+                "perPage": per_page
+            }
+        },
+        timeout=15
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    if "errors" in result:
+        raise RuntimeError(result["errors"])
+
+    event = result.get("data", {}).get("event")
+
+    if event is None:
+        raise ValueError(
+            f"No event found with ID {event_id}"
+        )
+
+    return event["sets"]
+
+def get_player_ids_from_slot(slot):
+    """
+    Return permanent start.gg player IDs associated with a set slot.
+    """
+
+    entrant = slot.get("entrant") or {}
+
+    participants = entrant.get("participants") or []
+
+    player_ids = []
+
+    for participant in participants:
+        player = participant.get("player") or {}
+
+        if player.get("id") is not None:
+            player_ids.append(str(player["id"]))
+
+    return player_ids
+
+def set_contains_player(set_data, tracked_player_id):
+    tracked_player_id = str(tracked_player_id)
+
+    for slot in set_data.get("slots", []):
+        player_ids = get_player_ids_from_slot(slot)
+
+        if tracked_player_id in player_ids:
+            return True
+
+    return False
