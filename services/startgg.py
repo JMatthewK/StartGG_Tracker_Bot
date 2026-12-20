@@ -301,3 +301,89 @@ def set_contains_player(set_data, tracked_player_id):
             return True
 
     return False
+
+def get_user_events(slug, page=1, per_page=20):
+    """
+    Retrieve events associated with a start.gg profile.
+
+    Args:
+        slug (str):
+            The user's profile slug.
+
+        page (int):
+            Page number.
+
+        per_page (int):
+            Number of events per page.
+
+    Returns:
+        dict:
+            Paginated event data.
+    """
+
+    query = """
+    query UserEvents(
+        $slug: String!,
+        $page: Int!,
+        $perPage: Int!
+    ) {
+        user(slug: $slug) {
+            id
+            player {
+                id
+                gamerTag
+            }
+            events(query: {
+                page: $page
+                perPage: $perPage
+                sortBy: "startAt desc"
+            }) {
+                pageInfo {
+                    total
+                    totalPages
+                }
+                nodes {
+                    id
+                    name
+                    state
+                    startAt
+                    tournament {
+                        id
+                        name
+                        startAt
+                        endAt
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json={
+            "query": query,
+            "variables": {
+                "slug": slug,
+                "page": page,
+                "perPage": per_page
+            }
+        },
+        timeout=15
+    )
+
+    response.raise_for_status()
+    result = response.json()
+
+    if "errors" in result:
+        raise RuntimeError(result["errors"])
+
+    user = result.get("data", {}).get("user")
+
+    if user is None:
+        raise ValueError(
+            f"No start.gg user found for slug '{slug}'"
+        )
+
+    return user["events"]

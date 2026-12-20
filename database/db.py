@@ -226,8 +226,11 @@ def mark_completed_announced(guild_id, set_id):
         """, (str(guild_id), str(set_id),))
         
         conn.commit()
-        
+
 def baseline_set(guild_id, set_id, state):
+    state = int(state)
+
+    started_announced = 1 if state >= 2 else 0
     completed_announced = 1 if state == 3 else 0
 
     with closing(get_connection()) as conn:
@@ -241,15 +244,16 @@ def baseline_set(guild_id, set_id, state):
                 started_announced,
                 completed_announced
             )
-            VALUES (?, ?, ?, 0, ?)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(guild_id, set_id) DO NOTHING
         """, (
             str(guild_id),
             str(set_id),
             state,
+            started_announced,
             completed_announced
         ))
-        
+
         conn.commit()
     
 # Function to set the announcement channel for a guild, saved to the db
