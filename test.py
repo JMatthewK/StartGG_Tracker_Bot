@@ -1,19 +1,17 @@
-from services.startgg import get_user_events
+import asyncio
+from pprint import pprint
+
+from services.event_discovery import discover_active_events
 
 
-slug = "473b2fb8"
+async def main():
+    events = await discover_active_events()
 
-events = get_user_events(
-    slug,
-    per_page=20
-)
+    print("\nDISCOVERED EVENTS:")
+    pprint(events)
 
-print("Total events:", events["pageInfo"]["total"])
+    print(f"\nTotal events: {len(events)}")
 
-for event in events["nodes"]:
-    print(
-        event["id"],
-        event["name"],
-        event["state"],
-        event["tournament"]["name"]
-    )
+
+if __name__ == "__main__":
+    asyncio.run(main())

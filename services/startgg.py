@@ -387,3 +387,158 @@ def get_user_events(slug, page=1, per_page=20):
         )
 
     return user["events"]
+
+def get_user_tournaments(slug, page=1, per_page=20):
+    """
+    Retrieve tournaments associated with a start.gg user.
+
+    Returns:
+        dict:
+            Paginated tournament data.
+    """
+
+    query = """
+    query UserTournaments(
+        $slug: String!,
+        $page: Int!,
+        $perPage: Int!
+    ) {
+        user(slug: $slug) {
+            id
+            tournaments(query: {
+                page: $page
+                perPage: $perPage
+            }) {
+                pageInfo {
+                    total
+                    totalPages
+                }
+                nodes {
+                    id
+                    name
+                    startAt
+                    endAt
+                    events {
+                        id
+                        name
+                        state
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json={
+            "query": query,
+            "variables": {
+                "slug": slug,
+                "page": page,
+                "perPage": per_page
+            }
+        },
+        timeout=15
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    if "errors" in result:
+        raise RuntimeError(result["errors"])
+
+    user = result.get("data", {}).get("user")
+
+    if user is None:
+        raise ValueError(
+            f"No user found for slug '{slug}'"
+        )
+
+    return user["tournaments"]
+
+def get_event_entrants(event_id, page=1, per_page=50):
+    """
+    Retrieve registered entrants for a tournament event.
+
+    Args:
+        event_id (str | int):
+            The start.gg event ID.
+
+        page (int):
+            Page number.
+
+        per_page (int):
+            Entrants to retrieve per page.
+
+    Returns:
+        dict:
+            Paginated entrant data.
+    """
+
+    query = """
+    query EventEntrants(
+        $eventId: ID!,
+        $page: Int!,
+        $perPage: Int!
+    ) {
+        event(id: $eventId) {
+            id
+            name
+
+            entrants(query: {
+                page: $page
+                perPage: $perPage
+            }) {
+                pageInfo {
+                    total
+                    totalPages
+                }
+
+                nodes {
+                    id
+                    name
+
+                    participants {
+                        player {
+                            id
+                            gamerTag
+                        }
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json={
+            "query": query,
+            "variables": {
+                "eventId": event_id,
+                "page": page,
+                "perPage": per_page
+            }
+        },
+        timeout=15
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    if "errors" in result:
+        raise RuntimeError(result["errors"])
+
+    event = result.get("data", {}).get("event")
+
+    if event is None:
+        raise ValueError(
+            f"No event found with ID {event_id}"
+        )
+
+    return event["entrants"]
