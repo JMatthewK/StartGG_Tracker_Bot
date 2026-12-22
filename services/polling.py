@@ -7,11 +7,13 @@ from database.db import (
     mark_completed_announced,
     mark_started_announced,
     save_set_state,
+    get_tracked_set,
+    baseline_set
 )
 
 from services.announcements import send_announcement
 from services.set_formatter import format_set_announcement
-from services.startgg import get_recent_sets
+from services.startgg import get_recent_sets, get_event_sets
 
 
 # start.gg set states
@@ -19,6 +21,39 @@ SET_NOT_STARTED = 1
 SET_IN_PROGRESS = 2
 SET_COMPLETED = 3
 
+def get_set_player_ids(set_data):
+    """
+    Extract permanent player IDs from a start.gg set.
+
+    Returns:
+        set[str]: Player IDs participating in the set.
+    """
+
+    player_ids = set()
+
+    for slot in set_data.get("slots") or []:
+
+        if not slot:
+            continue
+
+        entrant = slot.get("entrant")
+
+        if not entrant:
+            continue
+
+        for participant in entrant.get("participants") or []:
+
+            player = participant.get("player")
+
+            if not player:
+                continue
+
+            player_id = player.get("id")
+
+            if player_id is not None:
+                player_ids.add(str(player_id))
+
+    return player_ids
 
 async def process_set(
     bot,
@@ -138,7 +173,6 @@ async def process_set(
 
     return announcements_sent
 
-
 async def poll_players(bot):
     """
     Run one polling cycle for all configured Discord servers.
@@ -242,3 +276,145 @@ async def poll_players(bot):
                     )
 
     return summary
+
+async def poll_active_events(bot, monitored_events, baseline=False):
+    """
+    Poll tournament events for sets involving tracked players.
+
+    Args:
+        bot:
+            Discord bot instance.
+
+        monitored_events:
+            Mapping returned by discover_active_events().
+
+        baseline:
+            If True, record previously completed sets without
+            announcing them.
+
+    Returns:
+        int:
+            Number of announcements successfully sent.
+    """
+
+    announcements_sent = 0
+
+    for event_id, event_info in monitored_events.items():
+    
+        if not tournament_should_be_polled(event_info):
+            continue
+
+        guilds = event_info["guilds"]
+
+        print(
+            f"Polling {event_info['tournament_name']} "
+            f"- {event_info['event_name']}"
+        )
+
+        print(f"Polling event {event_id}")
+
+        try:
+            # Retrieve the first page of event sets.
+            first_page = await asyncio.to_thread(
+                get_event_sets,
+                event_id,
+                1,
+                30,
+            )
+
+            total_pages = int(
+                first_page["pageInfo"]["totalPages"]
+            )
+
+            # Retrieve every page.
+            for page in range(1, total_pages + 1):
+
+                if page == 1:
+                    result = first_page
+
+                else:
+                    result = await asyncio.to_thread(
+                        get_event_sets,
+                        event_id,
+                        page,
+                        30,
+                    )
+
+                for set_data in result.get("nodes") or []:
+
+                    if not set_data:
+                        continue
+
+                    set_id = set_data.get("id")
+                    state = set_data.get("state")
+
+                    if set_id is None or state is None:
+                        continue
+
+                    state = int(state)
+
+                    # Ignore sets that have not started.
+                    if state not in (2, 3):
+                        continue
+
+                    # Extract the permanent player IDs.
+                    set_player_ids = get_set_player_ids(
+                        set_data
+                    )
+
+                    if not set_player_ids:
+                        continue
+
+                    # Process this set separately for each guild.
+                    for guild_id, tracked_players in guilds.items():
+
+                        # Identify tracked players in this set.
+                        matching_ids = (
+                            set_player_ids
+                            & set(tracked_players.keys())
+                        )
+
+                        if not matching_ids:
+                            continue
+
+                        # Only process the set once per guild,
+                        # even if both players are tracked.
+                        player_id = sorted(matching_ids)[0]
+
+                        tracked_player = tracked_players[player_id]
+
+                        # Avoid announcing historical results
+                        # during the initial polling cycle.
+                        if baseline and state == 3:
+
+                            existing = get_tracked_set(
+                                guild_id,
+                                set_id,
+                            )
+
+                            if existing is None:
+                                baseline_set(
+                                    guild_id,
+                                    set_id,
+                                    state,
+                                )
+
+                            continue
+
+                        # Reuse existing announcement logic.
+                        sent = await process_set(
+                            bot,
+                            guild_id,
+                            tracked_player,
+                            set_data,
+                        )
+
+                        announcements_sent += sent
+
+        except Exception as error:
+            print(
+                f"Error polling event {event_id}: "
+                f"{type(error).__name__}: {error}"
+            )
+
+    return announcements_sent

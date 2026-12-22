@@ -36,6 +36,9 @@ class StartGGBot(commands.Bot):
         await self.load_extension("cogs.polling")
         print("Loaded cogs.polling")
         
+        await bot.load_extension("cogs.event_polling")
+        print("Loaded cogs.event_polling")
+        
 # configures the bot to use the command prefix "!" and the specified intents
 bot = StartGGBot(
     command_prefix="!",

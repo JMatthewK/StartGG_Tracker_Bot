@@ -15,6 +15,10 @@ from services.startgg import (
 # Discover tournaments starting within the next 7 days.
 DISCOVERY_WINDOW_SECONDS = 7 * 24 * 60 * 60
 
+REGISTRATION_REFRESH_WINDOW_SECONDS = 2 * 60 * 60
+
+POLLING_GRACE_SECONDS = 60 * 60
+
 # Event states that may still contain upcoming matches.
 MONITORABLE_STATES = {
     "CREATED",
@@ -24,6 +28,41 @@ MONITORABLE_STATES = {
     "QUEUED",
 }
 
+
+def tournament_needs_registration_refresh(tournament, now=None):
+    """
+    Refresh registrations for tournaments starting within
+    two hours or currently running.
+    """
+
+    if now is None:
+        now = int(time.time())
+
+    start_at = int(tournament["start_at"])
+    end_at = int(tournament["end_at"])
+
+    return (
+        start_at - REGISTRATION_REFRESH_WINDOW_SECONDS <= now
+        <= end_at + POLLING_GRACE_SECONDS
+    )
+
+
+def tournament_should_be_polled(tournament, now=None):
+    """
+    Poll sets from the scheduled start until one hour
+    after the scheduled end.
+    """
+
+    if now is None:
+        now = int(time.time())
+
+    start_at = int(tournament["start_at"])
+    end_at = int(tournament["end_at"])
+
+    return (
+        start_at <= now
+        <= end_at + POLLING_GRACE_SECONDS
+    )
 
 def tournament_is_relevant(tournament, now):
     """
@@ -233,16 +272,22 @@ async def discover_active_events():
                         if player_id not in registered_ids:
                             continue
 
-                        # Create the event entry if necessary.
                         if event_id not in monitored_events:
-                            monitored_events[event_id] = {}
+                            monitored_events[event_id] = {
+                                "event_name": event["name"],
+                                "tournament_id": str(tournament["id"]),
+                                "tournament_name": tournament["name"],
+                                "start_at": int(tournament["startAt"]),
+                                "end_at": int(tournament["endAt"]),
+                                "guilds": {},
+                            }
 
-                        # Create the guild entry if necessary.
-                        if guild_id not in monitored_events[event_id]:
-                            monitored_events[event_id][guild_id] = {}
+                        guilds = monitored_events[event_id]["guilds"]
 
-                        # Associate the tracked player with the event.
-                        monitored_events[event_id][guild_id][player_id] = {
+                        if guild_id not in guilds:
+                            guilds[guild_id] = {}
+
+                        guilds[guild_id][player_id] = {
                             "player_id": player_id,
                             "gamer_tag": player["gamer_tag"],
                             "profile_slug": profile_slug,

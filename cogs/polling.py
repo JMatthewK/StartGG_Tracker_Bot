@@ -20,7 +20,7 @@ class PollingCommands(commands.Cog):
     def __init__(self, bot):
             self.bot = bot
             # Enable polling after testing manual
-            self.polling_loop.start()
+            # self.polling_loop.start()
     
     
     def cog_unload(self):
