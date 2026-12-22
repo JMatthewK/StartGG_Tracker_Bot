@@ -6,6 +6,7 @@ from discord.ext import commands, tasks
 from services.event_discovery import (
     discover_active_events,
     tournament_needs_registration_refresh,
+    tournament_should_be_polled
 )
 
 from services.polling import poll_active_events
@@ -134,6 +135,7 @@ class EventPolling(commands.Cog):
                     event_id: info
                     for event_id, info in events.items()
                     if event_id not in self.initialized_events
+                    and tournament_should_be_polled(info)
                 }
 
                 if new_events:
@@ -147,13 +149,14 @@ class EventPolling(commands.Cog):
                         new_events.keys()
                     )
 
-                # Poll previously initialized events.
-                active_events = {
-                    event_id: info
-                    for event_id, info in events.items()
-                    if event_id in self.initialized_events
-                    and event_id not in new_events
-                }
+                    # Poll previously initialized events only when active.
+                    active_events = {
+                        event_id: info
+                        for event_id, info in events.items()
+                        if event_id in self.initialized_events
+                        and event_id not in new_events
+                        and tournament_should_be_polled(info)
+                    }
 
                 if active_events:
                     sent = await poll_active_events(

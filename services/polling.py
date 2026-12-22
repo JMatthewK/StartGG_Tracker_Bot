@@ -300,9 +300,6 @@ async def poll_active_events(bot, monitored_events, baseline=False):
     announcements_sent = 0
 
     for event_id, event_info in monitored_events.items():
-    
-        if not tournament_should_be_polled(event_info):
-            continue
 
         guilds = event_info["guilds"]
 
