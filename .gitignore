@@ -1,11 +1,17 @@
 # Environment variables and secrets
 .env
 
-# Local SQLite database
-database.db
-database.db-journal
-database.db-shm
-database.db-wal
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment variables
+.env
+
+# Python
+.venv/
+__pycache__/
 
 # Python-generated files
 __pycache__/

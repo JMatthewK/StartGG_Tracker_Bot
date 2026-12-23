@@ -16,6 +16,9 @@ DB_PATH = Path(
 
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+print(f"[DATABASE] Path: {DB_PATH.resolve()}")
+print(f"[DATABASE] Exists: {DB_PATH.exists()}")
+
 def get_connection():
     """Connects to the database file for the bot to use 
 
