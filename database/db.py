@@ -1,10 +1,20 @@
 import sqlite3
+import os
 from pathlib import Path
 from contextlib import closing
+from dotenv import load_dotenv
 
 # Collection of helper functions that communicate with the database.
 
-DB_PATH = Path(__file__).resolve().parent.parent / "database.db"
+load_dotenv()
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "database.db"
+
+DB_PATH = Path(
+    os.getenv("DATABASE_PATH", str(DEFAULT_DB_PATH))
+)
+
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 def get_connection():
     """Connects to the database file for the bot to use 
