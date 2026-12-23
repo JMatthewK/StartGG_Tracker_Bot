@@ -320,7 +320,7 @@ def format_set_announcement(set_data, tracked_player):
             score_text = ""
 
         return (
-            f"{symbol} **{result_text}{score_text}**\n\n"
+            f"{symbol + ' ' if symbol else ''}**{result_text}{score_text}**\n\n"
             f"{details}"
         )
 
