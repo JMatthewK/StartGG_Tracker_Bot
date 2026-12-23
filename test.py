@@ -1,411 +1,301 @@
-import argparse
-import asyncio
-import time
-from datetime import datetime, timezone
-
-from services.event_discovery import discover_active_events
-from services.startgg import get_event_sets
-
-
-PAGE_SIZE = 30
-MAX_PAGES_PER_EVENT = 10
-GRACE_SECONDS = 3600
-
-
-def timestamp_text(value):
-    if value is None:
-        return "unknown"
-
-    return (
-        datetime.fromtimestamp(
-            int(value),
-            tz=timezone.utc
-        )
-        .astimezone()
-        .strftime("%Y-%m-%d %H:%M %Z")
-    )
-
-
-def get_set_player_ids(set_data):
-    """
-    Extract permanent player IDs from a set.
-    """
-
-    player_ids = set()
-
-    for slot in set_data.get("slots") or []:
-        if not slot:
-            continue
-
-        entrant = slot.get("entrant") or {}
-
-        for participant in entrant.get("participants") or []:
-            player = (participant or {}).get("player") or {}
-
-            if player.get("id") is not None:
-                player_ids.add(str(player["id"]))
-
-    return player_ids
-
-
-def normalize_event(event_id, info):
-    """
-    Support both the original discovery mapping
-    and the updated mapping containing tournament times.
-    """
-
-    if "guilds" in info:
-        return info
-
-    return {
-        "event_name": str(event_id),
-        "tournament_name": "unknown",
-        "start_at": None,
-        "end_at": None,
-        "guilds": info,
-    }
-
-
-def is_active(event_info, now):
-    """
-    Determine whether the tournament is within
-    its scheduled polling window.
-    """
-
-    start_at = event_info.get("start_at")
-    end_at = event_info.get("end_at")
-
-    if start_at is None or end_at is None:
-        return False
-
-    return (
-        int(start_at) <= now
-        <= int(end_at) + GRACE_SECONDS
-    )
-
-
-async def discover():
-    """
-    Run event discovery and display the results.
-    """
-
-    raw = await discover_active_events()
-
-    events = {
-        str(event_id): normalize_event(event_id, info)
-        for event_id, info in raw.items()
-    }
-
-    print(f"\n[DISCOVERY] Found {len(events)} events")
-
-    for event_id, info in events.items():
-
-        print(f"\nEvent ID: {event_id}")
-        print(f"Tournament: {info.get('tournament_name')}")
-        print(f"Event: {info.get('event_name')}")
-
-        print(
-            f"Start: {timestamp_text(info.get('start_at'))}"
-        )
-
-        print(
-            f"End: {timestamp_text(info.get('end_at'))}"
-        )
-
-        print(
-            f"Active polling window: "
-            f"{is_active(info, int(time.time()))}"
-        )
-
-        for guild_id, players in info["guilds"].items():
-
-            print(f"\nGuild: {guild_id}")
-
-            for player_id, player in players.items():
-
-                print(
-                    f"  - {player.get('gamer_tag', player_id)} "
-                    f"({player_id})"
-                )
-
-    return events
-
-
-async def inspect_sets(events, force=False, only_event=None):
-    """
-    Retrieve event sets and identify sets involving
-    tracked players.
-
-    This function does not send announcements.
-    """
-
-    now = int(time.time())
-
-    for event_id, info in events.items():
-
-        if only_event and event_id != only_event:
-            continue
-
-        if not force and not is_active(info, now):
-
-            print(
-                f"[SKIP] Event {event_id} "
-                f"is outside its polling window"
-            )
-
-            continue
-
-        print(f"\n[SETS] Checking event {event_id}")
-
-        try:
-            first_page = await asyncio.to_thread(
-                get_event_sets,
-                event_id,
-                1,
-                PAGE_SIZE,
-            )
-
-            page_info = first_page.get("pageInfo") or {}
-
-            total_pages = max(
-                1,
-                int(page_info.get("totalPages") or 1)
-            )
-
-            if total_pages > MAX_PAGES_PER_EVENT:
-
-                print(
-                    f"[LIMIT] Event has {total_pages} pages. "
-                    f"Checking first {MAX_PAGES_PER_EVENT}."
-                )
-
-            pages_to_check = min(
-                total_pages,
-                MAX_PAGES_PER_EVENT
-            )
-
-            for page in range(1, pages_to_check + 1):
-
-                if page == 1:
-                    result = first_page
-
-                else:
-                    result = await asyncio.to_thread(
-                        get_event_sets,
-                        event_id,
-                        page,
-                        PAGE_SIZE,
-                    )
-
-                for set_data in result.get("nodes") or []:
-
-                    if not set_data:
-                        continue
-
-                    set_id = set_data.get("id")
-
-                    if set_id is None:
-                        continue
-
-                    state = set_data.get("state")
-
-                    player_ids = get_set_player_ids(
-                        set_data
-                    )
-
-                    for guild_id, tracked_players in (
-                        info["guilds"].items()
-                    ):
-
-                        tracked_ids = {
-                            str(player_id)
-                            for player_id in tracked_players
+"""
+Test the Discord set announcement formatter.
+
+Run:
+    python test.py
+
+Uses synthetic data.
+Does not connect to Discord, start.gg, or SQLite.
+"""
+
+from copy import deepcopy
+
+from services.set_formatter import (
+    format_set_announcement,
+    find_player_and_opponent_slots,
+    get_slot_score,
+)
+
+
+# --------------------------------------------------
+# TEST DATA
+# --------------------------------------------------
+
+TRACKED_PLAYER = {
+    "player_id": "1890156",
+    "gamer_tag": "Woozy",
+    "profile_slug": "473b2fb8",
+}
+
+BASE_SET = {
+    "id": "123456789",
+    "state": 2,
+    "fullRoundText": "Losers Round 6",
+    "winnerId": None,
+    "completedAt": None,
+    "displayScore": None,
+
+    "tournament_name": "Test Tournament #1",
+    "event_name": "Melee Singles",
+
+    "event_url": (
+        "https://www.start.gg/tournament/"
+        "test-tournament-1/event/melee-singles"
+    ),
+
+    "slots": [
+        {
+            "entrant": {
+                "id": "1001",
+                "name": "Woozy",
+                "participants": [
+                    {
+                        "player": {
+                            "id": "1890156",
+                            "gamerTag": "Woozy",
                         }
+                    }
+                ],
+            },
+            "standing": {
+                "stats": {
+                    "score": {
+                        "value": None
+                    }
+                }
+            },
+        },
+        {
+            "entrant": {
+                "id": "1002",
+                "name": "Opponent",
+                "participants": [
+                    {
+                        "player": {
+                            "id": "9999999",
+                            "gamerTag": "Opponent",
+                        }
+                    }
+                ],
+            },
+            "standing": {
+                "stats": {
+                    "score": {
+                        "value": None
+                    }
+                }
+            },
+        },
+    ],
+}
 
-                        matching_ids = (
-                            player_ids & tracked_ids
-                        )
 
-                        if not matching_ids:
-                            continue
+# --------------------------------------------------
+# TEST HELPERS
+# --------------------------------------------------
 
-                        print(
-                            f"\n[MATCHING SET] {set_id}"
-                        )
+def print_test(title, set_data):
+    print("\n" + "=" * 60)
+    print(title)
+    print("=" * 60)
 
-                        print(f"State: {state}")
-                        print(f"Guild: {guild_id}")
+    message = format_set_announcement(
+        set_data,
+        TRACKED_PLAYER,
+    )
 
-                        for player_id in sorted(matching_ids):
+    print(message)
 
-                            player = tracked_players[player_id]
+    return message
 
-                            print(
-                                f"Tracked player: "
-                                f"{player.get('gamer_tag', player_id)}"
-                            )
+
+def set_scores(set_data, player_score, opponent_score):
+    set_data["slots"][0]["standing"]["stats"]["score"]["value"] = (
+        player_score
+    )
+
+    set_data["slots"][1]["standing"]["stats"]["score"]["value"] = (
+        opponent_score
+    )
+
+
+# --------------------------------------------------
+# TESTS
+# --------------------------------------------------
+
+def test_in_progress():
+    data = deepcopy(BASE_SET)
+    data["state"] = 2
+
+    message = print_test(
+        "TEST 1: IN-PROGRESS SET",
+        data,
+    )
+
+    assert "Woozy" in message
+    assert "Opponent" in message
+    assert "Test Tournament #1" in message
+    assert "Melee Singles" in message
+    assert "Losers Round 6" in message
+    assert data["event_url"] in message
+
+
+def test_completed_win():
+    data = deepcopy(BASE_SET)
+
+    data["state"] = 3
+    data["winnerId"] = "1001"
+    data["displayScore"] = "3-1"
+
+    set_scores(data, 3, 1)
+
+    message = print_test(
+        "TEST 2: COMPLETED WIN",
+        data,
+    )
+
+    assert "defeated" in message
+    assert "3-1" in message
+    assert data["event_url"] in message
+
+
+def test_completed_loss():
+    data = deepcopy(BASE_SET)
+
+    data["state"] = 3
+    data["winnerId"] = "1002"
+    data["displayScore"] = "1-3"
+
+    set_scores(data, 1, 3)
+
+    message = print_test(
+        "TEST 3: COMPLETED LOSS",
+        data,
+    )
+
+    assert "lost to" in message
+    assert "1-3" in message
+
+
+def test_missing_winner():
+    data = deepcopy(BASE_SET)
+
+    data["state"] = 3
+    data["winnerId"] = None
+
+    message = print_test(
+        "TEST 4: COMPLETED SET WITHOUT WINNER",
+        data,
+    )
+
+    assert "Set completed" in message
+    assert "lost to" not in message
+    assert "defeated" not in message
+
+
+def test_player_matching():
+    data = deepcopy(BASE_SET)
+
+    tracked_slot, opponent_slot = (
+        find_player_and_opponent_slots(
+            data,
+            TRACKED_PLAYER["player_id"],
+        )
+    )
+
+    assert tracked_slot is not None
+    assert opponent_slot is not None
+
+    assert tracked_slot["entrant"]["name"] == "Woozy"
+    assert opponent_slot["entrant"]["name"] == "Opponent"
+
+    print("\nTEST 5: PLAYER MATCHING PASSED")
+
+
+def test_missing_player():
+    data = deepcopy(BASE_SET)
+
+    unknown_player = {
+        "player_id": "000000",
+        "gamer_tag": "Unknown",
+    }
+
+    try:
+        format_set_announcement(
+            data,
+            unknown_player,
+        )
+
+    except ValueError:
+        print("\nTEST 6: MISSING PLAYER HANDLED CORRECTLY")
+        return
+
+    raise AssertionError(
+        "Expected ValueError for a player not in the set."
+    )
+
+
+def test_score_extraction():
+    data = deepcopy(BASE_SET)
+
+    set_scores(data, 3, 2)
+
+    player_score = get_slot_score(data["slots"][0])
+    opponent_score = get_slot_score(data["slots"][1])
+
+    assert player_score == 3
+    assert opponent_score == 2
+
+    print("\nTEST 7: SCORE EXTRACTION PASSED")
+
+
+# --------------------------------------------------
+# RUN TESTS
+# --------------------------------------------------
+
+def main():
+    tests = [
+        test_in_progress,
+        test_completed_win,
+        test_completed_loss,
+        test_missing_winner,
+        test_player_matching,
+        test_missing_player,
+        test_score_extraction,
+    ]
+
+    passed = 0
+    failed = 0
+
+    for test in tests:
+        try:
+            test()
+            passed += 1
 
         except Exception as error:
+            failed += 1
 
             print(
-                f"[ERROR] Event {event_id}: "
+                f"\nFAILED: {test.__name__}"
+            )
+
+            print(
                 f"{type(error).__name__}: {error}"
             )
 
+    print("\n" + "=" * 60)
+    print("TEST SUMMARY")
+    print("=" * 60)
 
-async def main():
+    print(f"Passed: {passed}")
+    print(f"Failed: {failed}")
+    print(f"Total: {len(tests)}")
 
-    parser = argparse.ArgumentParser(
-        description="Test start.gg event polling"
-    )
+    if failed:
+        raise SystemExit(1)
 
-    parser.add_argument(
-        "--watch",
-        action="store_true",
-        help="Continuously monitor events"
-    )
-
-    parser.add_argument(
-        "--refresh-seconds",
-        type=int,
-        default=600,
-        help="Registration refresh interval"
-    )
-
-    parser.add_argument(
-        "--poll-seconds",
-        type=int,
-        default=15,
-        help="Set polling interval"
-    )
-
-    parser.add_argument(
-        "--force-sets",
-        action="store_true",
-        help="Check sets before tournament start"
-    )
-
-    parser.add_argument(
-        "--event-id",
-        type=str,
-        help="Only inspect this event"
-    )
-
-    args = parser.parse_args()
-
-    if args.refresh_seconds < 30:
-        parser.error(
-            "Registration refresh must be at least 30 seconds"
-        )
-
-    if args.poll_seconds < 10:
-        parser.error(
-            "Set polling must be at least 10 seconds"
-        )
-
-    # Initial discovery
-    events = await discover()
-
-    # Initial set inspection
-    await inspect_sets(
-        events,
-        force=args.force_sets,
-        only_event=args.event_id,
-    )
-
-    if not args.watch:
-        return
-
-    print("\n[WATCH] Monitoring started")
-    print("Press Ctrl+C to stop.\n")
-
-    next_refresh = (
-        time.monotonic() + args.refresh_seconds
-    )
-
-    while True:
-
-        await asyncio.sleep(args.poll_seconds)
-
-        # Refresh registrations when necessary.
-        if time.monotonic() >= next_refresh:
-
-            print("\n[REGISTRATION] Refreshing...")
-
-            try:
-                updated_events = await discover()
-
-                old_registrations = {
-                    (event_id, guild_id, player_id)
-                    for event_id, info in events.items()
-                    for guild_id, players in info["guilds"].items()
-                    for player_id in players
-                }
-
-                new_registrations = {
-                    (event_id, guild_id, player_id)
-                    for event_id, info in updated_events.items()
-                    for guild_id, players in info["guilds"].items()
-                    for player_id in players
-                }
-
-                # Newly registered players
-                for registration in sorted(
-                    new_registrations - old_registrations
-                ):
-
-                    event_id, guild_id, player_id = registration
-
-                    print(
-                        f"[REGISTRATION ADDED] "
-                        f"Event: {event_id}, "
-                        f"Guild: {guild_id}, "
-                        f"Player: {player_id}"
-                    )
-
-                # Players who unregistered
-                for registration in sorted(
-                    old_registrations - new_registrations
-                ):
-
-                    event_id, guild_id, player_id = registration
-
-                    print(
-                        f"[REGISTRATION REMOVED] "
-                        f"Event: {event_id}, "
-                        f"Guild: {guild_id}, "
-                        f"Player: {player_id}"
-                    )
-
-                events = updated_events
-
-            except Exception as error:
-
-                print(
-                    f"[DISCOVERY ERROR] "
-                    f"{type(error).__name__}: {error}"
-                )
-
-                print(
-                    "Keeping previous discovery results."
-                )
-
-            next_refresh = (
-                time.monotonic() + args.refresh_seconds
-            )
-
-        # Poll active tournament sets.
-        await inspect_sets(
-            events,
-            force=args.force_sets,
-            only_event=args.event_id,
-        )
+    print("\nAll formatter tests passed!")
 
 
 if __name__ == "__main__":
-
-    try:
-        asyncio.run(main())
-
-    except KeyboardInterrupt:
-        print("\nMonitoring stopped.")
+    main()

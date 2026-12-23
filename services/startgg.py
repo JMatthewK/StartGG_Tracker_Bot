@@ -421,6 +421,7 @@ def get_user_tournaments(slug, page=1, per_page=20):
                     events {
                         id
                         name
+                        slug
                         state
                     }
                 }

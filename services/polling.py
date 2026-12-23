@@ -397,6 +397,13 @@ async def poll_active_events(bot, monitored_events, baseline=False):
                                 )
 
                             continue
+                        
+                        set_data = {
+                            **set_data,
+                            "tournament_name": event_info["tournament_name"],
+                            "event_name": event_info["event_name"],
+                            "event_url": event_info.get("event_url"),
+                        }
 
                         # Reuse existing announcement logic.
                         sent = await process_set(

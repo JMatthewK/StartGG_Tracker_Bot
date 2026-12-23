@@ -273,8 +273,18 @@ async def discover_active_events():
                             continue
 
                         if event_id not in monitored_events:
+                            
+                            event_slug = event.get("slug")
+
+                            event_url = (
+                                f"https://www.start.gg/{event_slug.lstrip('/')}"
+                                if event_slug
+                                else None
+                            )
+    
                             monitored_events[event_id] = {
                                 "event_name": event["name"],
+                                "event_url": event_url,
                                 "tournament_id": str(tournament["id"]),
                                 "tournament_name": tournament["name"],
                                 "start_at": int(tournament["startAt"]),
