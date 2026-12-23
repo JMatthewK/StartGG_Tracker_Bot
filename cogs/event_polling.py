@@ -111,34 +111,41 @@ class EventPolling(commands.Cog):
 
     @tasks.loop(seconds=15)
     async def event_polling_loop(self):
-        """
-        Poll sets for tournaments that have started.
-        """
 
         if self.polling_lock.locked():
-            print(
-                "[POLLING] Previous cycle still running"
-            )
-            return
-
-        if not self.monitored_events:
             return
 
         async with self.polling_lock:
 
             try:
-                # Snapshot the current discovery mapping.
-                events = self.monitored_events
+                now = int(time.time())
 
-                # Initialize newly discovered events.
-                new_events = {
+                # Only consider tournaments currently active.
+                active_events = {
                     event_id: info
-                    for event_id, info in events.items()
-                    if event_id not in self.initialized_events
-                    and tournament_should_be_polled(info)
+                    for event_id, info in self.monitored_events.items()
+                    if tournament_should_be_polled(info, now)
                 }
 
+                # No active tournaments, so don't query start.gg.
+                if not active_events:
+                    return
+
+                # Find active events that haven't been initialized.
+                new_events = {
+                    event_id: info
+                    for event_id, info in active_events.items()
+                    if event_id not in self.initialized_events
+                }
+
+                # Baseline newly active events.
                 if new_events:
+
+                    print(
+                        f"[POLLING] Initializing "
+                        f"{len(new_events)} events"
+                    )
+
                     await poll_active_events(
                         self.bot,
                         new_events,
@@ -149,19 +156,19 @@ class EventPolling(commands.Cog):
                         new_events.keys()
                     )
 
-                    # Poll previously initialized events only when active.
-                    active_events = {
-                        event_id: info
-                        for event_id, info in events.items()
-                        if event_id in self.initialized_events
-                        and event_id not in new_events
-                        and tournament_should_be_polled(info)
-                    }
+                # Poll events that were already initialized.
+                existing_events = {
+                    event_id: info
+                    for event_id, info in active_events.items()
+                    if event_id in self.initialized_events
+                    and event_id not in new_events
+                }
 
-                if active_events:
+                if existing_events:
+
                     sent = await poll_active_events(
                         self.bot,
-                        active_events,
+                        existing_events,
                         baseline=False,
                     )
 
