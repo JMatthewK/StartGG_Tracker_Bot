@@ -188,44 +188,29 @@ def find_player_and_opponent_slots(
 
     return tracked_slot, opponent_slot
 
-
-def format_set_announcement(
-    set_data,
-    tracked_player,
-):
-    """Uses the data provided and the tracked player object to format an announcement for 
-    a given set.
-
-    Args:
-        set_data (dict): Details about a set
-        tracked_player (dict): Details about the player we want to track
-
-    Returns:
-        str: Formatted message to be sent in Discord
+def format_set_announcement(set_data, tracked_player):
     """
-    tracked_player_id = str(
-        tracked_player["player_id"]
-    )
+    Format a set announcement for Discord.
+    """
 
-    tracked_slot, opponent_slot = (
-        find_player_and_opponent_slots(
-            set_data,
-            tracked_player_id,
-        )
+    tracked_player_id = str(tracked_player["player_id"])
+
+    tracked_slot, opponent_slot = find_player_and_opponent_slots(
+        set_data,
+        tracked_player_id,
     )
 
     if tracked_slot is None:
         raise ValueError(
-            f"Player {tracked_player_id} could not be "
-            f"matched to set {set_data['id']}."
+            f"Player {tracked_player_id} was not found "
+            f"in set {set_data['id']}."
         )
 
     tracked_entrant = tracked_slot.get("entrant")
 
-    if tracked_entrant is None:
+    if not tracked_entrant:
         raise ValueError(
-            f"Set {set_data['id']} has no entrant information "
-            "for the tracked player."
+            f"Set {set_data['id']} has no entrant information."
         )
 
     opponent_entrant = (
@@ -246,6 +231,7 @@ def format_set_announcement(
     )
 
     state = int(set_data["state"])
+
     round_name = (
         set_data.get("fullRoundText")
         or "Unknown round"
@@ -255,24 +241,37 @@ def format_set_announcement(
     tournament = event.get("tournament") or {}
 
     event_name = (
-        event.get("name")
+        set_data.get("event_name")
+        or event.get("name")
         or "Unknown event"
     )
 
     tournament_name = (
-        tournament.get("name")
+        set_data.get("tournament_name")
+        or tournament.get("name")
         or "Unknown tournament"
     )
 
+    event_url = set_data.get("event_url")
+
+    # Common details
+    details = (
+        f"**Tournament:** {tournament_name}\n"
+        f"**Event:** {event_name}\n"
+        f"**Round:** {round_name}"
+    )
+
+    if event_url:
+        details += f"\n[View Bracket](<{event_url}>)"
+
+    # Set started
     if state == 2:
         return (
-            f"🔴 **{player_name} is now playing!**\n"
-            f"**Tournament:** {tournament_name}\n"
-            f"**Event:** {event_name}\n"
-            f"**Round:** {round_name}\n"
-            f"**Opponent:** {opponent_name}"
+            f"🔴 **Set started: {player_name} vs. {opponent_name}**\n\n"
+            f"{details}"
         )
 
+    # Set completed
     if state == 3:
         winner_id = set_data.get("winnerId")
         tracked_entrant_id = tracked_entrant.get("id")
@@ -288,43 +287,45 @@ def format_set_announcement(
             or opponent_score == -1
         )
 
-        won = (
-            winner_id is not None
-            and str(winner_id) == str(tracked_entrant_id)
-        )
+        if winner_id is None:
+            symbol = ""
+            result_text = (
+                f"Set completed: {player_name} vs. {opponent_name}"
+            )
 
-        if won:
+        elif str(winner_id) == str(tracked_entrant_id):
             symbol = "😱"
-            result_text = "defeated"
+            result_text = (
+                f"{player_name} defeated {opponent_name}"
+            )
+
         else:
             symbol = "😭"
-            result_text = "lost to"
+            result_text = (
+                f"{player_name} lost to {opponent_name}"
+            )
 
         if is_dq:
-            score_text = " by DQ"
+            score_text = " (DQ)"
+
         elif (
             player_score is not None
             and opponent_score is not None
         ):
             score_text = (
-                f" {player_score}-{opponent_score}"
+                f" ({player_score}-{opponent_score})"
             )
+
         else:
             score_text = ""
 
         return (
-            f"{symbol} **{player_name}** "
-            f"{result_text} **{opponent_name}**"
-            f"{score_text}\n"
-            f"**Tournament:** {tournament_name}\n"
-            f"**Event:** {event_name}\n"
-            f"**Round:** {round_name}"
+            f"{symbol + ' ' if symbol else ''}**{result_text}{score_text}**\n\n"
+            f"{details}"
         )
 
+    # Upcoming set
     return (
-        f"⏳ **{player_name} has an upcoming set**\n"
-        f"**Tournament:** {tournament_name}\n"
-        f"**Event:** {event_name}\n"
-        f"**Round:** {round_name}\n"
-        f"**Opponent:** {opponent_name}"
+        f"**Upcoming set: {player_name} vs. {opponent_name}**\n\n"
+        f"{details}"
     )
