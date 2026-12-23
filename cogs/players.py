@@ -62,7 +62,9 @@ class PlayerCommands(commands.Cog):
                 profile_slug=player["slug"],
                 guild_id=ctx.guild.id
             )
-
+            
+            await self.refresh_event_discovery()
+            
             await ctx.send(
                 f"Now tracking **{player['gamer_tag']}**.\n"
                 f"Profile: https://www.start.gg/user/{player['slug']}\n"
@@ -117,6 +119,8 @@ class PlayerCommands(commands.Cog):
             )
 
             if was_removed:
+                await self.refresh_event_discovery()
+                
                 await ctx.send(
                     f"Stopped tracking **{player['gamer_tag']}**."
                 )
@@ -182,6 +186,22 @@ class PlayerCommands(commands.Cog):
         await ctx.send(
             "**Tracked players:**\n" + "\n".join(lines)
         )
+        
+    async def refresh_event_discovery(self):
+        """
+        Refresh monitored events after a player is
+        added or removed.
+        """
+
+        event_polling = self.bot.get_cog("EventPolling")
+
+        if event_polling is None:
+            print(
+                "[DISCOVERY] EventPolling Cog not loaded"
+            )
+            return
+
+        await event_polling.refresh_discovery()
         
 async def setup(bot):
     await bot.add_cog(PlayerCommands(bot))

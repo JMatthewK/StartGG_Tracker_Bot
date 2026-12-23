@@ -191,6 +191,25 @@ class EventPolling(commands.Cog):
         async with self.discovery_lock:
             pass
 
+    @commands.command(name="refreshevents")
+    @commands.guild_only()
+    @commands.has_permissions(administrator=True)
+    async def refresh_events_command(self, ctx):
+        """
+        Manually refresh tournament discovery.
+        Only server administrators can use this command.
+        """
+
+        await ctx.send("Refreshing tournament events...")
+
+        await self.refresh_discovery()
+
+        event_count = len(self.monitored_events)
+
+        await ctx.send(
+            f"Currently monitoring **{event_count} events**."
+        )
+
 
 async def setup(bot):
     await bot.add_cog(EventPolling(bot))
