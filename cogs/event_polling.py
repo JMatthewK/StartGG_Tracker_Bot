@@ -178,11 +178,10 @@ class EventPolling(commands.Cog):
                             f"{sent} announcements"
                         )
 
-            except Exception as error:
-                print(
-                    f"[POLLING ERROR] "
-                    f"{type(error).__name__}: {error}"
-                )
+            except Exception:
+                import traceback
+                print("[POLLING ERROR]")
+                traceback.print_exc()
 
     @event_polling_loop.before_loop
     async def before_event_polling(self):
