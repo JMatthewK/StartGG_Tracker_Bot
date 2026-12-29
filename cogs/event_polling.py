@@ -66,7 +66,7 @@ class EventPolling(commands.Cog):
                     f"{type(error).__name__}: {error}"
                 )
 
-    @tasks.loop(hours=2)
+    @tasks.loop(minutes=10)
     async def full_discovery_loop(self):
         """
         Discover upcoming tournaments every two hours.
